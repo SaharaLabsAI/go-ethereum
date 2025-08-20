@@ -29,6 +29,7 @@ import (
 	bls12381 "github.com/consensys/gnark-crypto/ecc/bls12-381"
 	"github.com/consensys/gnark-crypto/ecc/bls12-381/fp"
 	"github.com/consensys/gnark-crypto/ecc/bls12-381/fr"
+	"github.com/holiman/uint256"
 	"golang.org/x/crypto/ripemd160"
 
 	"github.com/ethereum/go-ethereum/common"
@@ -48,9 +49,15 @@ type PrecompiledContract interface {
 	Run(input []byte) ([]byte, error) // Run runs the precompiled contract
 }
 
+type CallerContext struct {
+	Caller   common.Address
+	Value    *uint256.Int
+	TxOrigin common.Address
+}
+
 type MutablePrecompiledContract interface {
 	PrecompiledContract
-	RunMutable(mut MutatePolicy, caller common.Address, input []byte) ([]byte, error)
+	RunMutable(mut MutatePolicy, callerCtx CallerContext, input []byte) ([]byte, error)
 }
 
 // PrecompiledContracts contains the precompiled contracts supported at the given fork.
@@ -274,7 +281,7 @@ const (
 	MutateAllow
 )
 
-func RunMutablePrecompiledContract(p PrecompiledContract, mut MutatePolicy, caller common.Address, input []byte, suppliedGas uint64, logger *tracing.Hooks) (ret []byte, remainingGas uint64, err error) {
+func RunMutablePrecompiledContract(p PrecompiledContract, mut MutatePolicy, callerCtx CallerContext, input []byte, suppliedGas uint64, logger *tracing.Hooks) (ret []byte, remainingGas uint64, err error) {
 	if _, ok := p.(MutablePrecompiledContract); !ok {
 		return RunPrecompiledContract(p, input, suppliedGas, logger)
 	}
@@ -287,7 +294,7 @@ func RunMutablePrecompiledContract(p PrecompiledContract, mut MutatePolicy, call
 		logger.OnGasChange(suppliedGas, suppliedGas-gasCost, tracing.GasChangeCallPrecompiledContract)
 	}
 	suppliedGas -= gasCost
-	output, err := p.(MutablePrecompiledContract).RunMutable(mut, caller, input)
+	output, err := p.(MutablePrecompiledContract).RunMutable(mut, callerCtx, input)
 	return output, suppliedGas, err
 }
 
